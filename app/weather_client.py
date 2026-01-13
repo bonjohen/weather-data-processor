@@ -221,7 +221,8 @@ class WeatherClient:
     def _parse_response(self, data: dict, response_time: datetime) -> WeatherDataSchema:
         """Parse API response into validated schema."""
         try:
-            weather_info = data.get("weather", [{}])[0]
+            weather_list = data.get("weather", [])
+            weather_info = weather_list[0] if weather_list else {}
 
             validated_data = WeatherDataSchema(
                 city=data["name"],
