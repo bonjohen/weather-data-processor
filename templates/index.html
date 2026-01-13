@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather Data Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 30px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .card h2 {
+            color: #333;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+        .cities-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 15px;
+        }
+        .city-card {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 15px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .city-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        .city-name {
+            font-size: 1.2em;
+            font-weight: 600;
+            color: #333;
+        }
+        .city-meta {
+            color: #666;
+            font-size: 0.9em;
+            margin-top: 5px;
+        }
+        .weather-display {
+            display: none;
+        }
+        .weather-display.active {
+            display: block;
+        }
+        .temp-display {
+            font-size: 3em;
+            font-weight: 300;
+            color: #667eea;
+        }
+        .weather-details {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        .detail-item {
+            text-align: center;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+        .detail-value {
+            font-size: 1.5em;
+            font-weight: 600;
+            color: #333;
+        }
+        .detail-label {
+            color: #666;
+            font-size: 0.85em;
+            margin-top: 5px;
+        }
+        .chart-container {
+            height: 300px;
+            margin-top: 20px;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        .error {
+            background: #fee;
+            color: #c00;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
+        .back-btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-bottom: 15px;
+        }
+        .back-btn:hover {
+            background: #5a6fd6;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Weather Data Dashboard</h1>
+
+        <div id="cities-view" class="card">
+            <h2>Tracked Cities</h2>
+            <div id="cities-grid" class="cities-grid">
+                <div class="loading">Loading cities...</div>
+            </div>
+        </div>
+
+        <div id="weather-view" class="weather-display">
+            <button class="back-btn" onclick="showCities()">Back to Cities</button>
+
+            <div class="card">
+                <h2 id="city-title">Weather Details</h2>
+                <div id="current-weather">
+                    <div class="loading">Loading weather data...</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Statistics (Last 7 Days)</h2>
+                <div id="weather-stats">
+                    <div class="loading">Loading statistics...</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Temperature History</h2>
+                <div id="history-list" style="max-height: 400px; overflow-y: auto;">
+                    <div class="loading">Loading history...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function loadCities() {
+            try {
+                const response = await fetch('/api/cities');
+                const cities = await response.json();
+
+                const grid = document.getElementById('cities-grid');
+
+                if (cities.length === 0) {
+                    grid.innerHTML = '<p>No cities tracked yet. Data will appear after the first fetch.</p>';
+                    return;
+                }
+
+                grid.innerHTML = cities.map(city => `
+                    <div class="city-card" onclick="showCity('${city.city}')">
+                        <div class="city-name">${city.city}, ${city.country}</div>
+                        <div class="city-meta">
+                            ${city.record_count} records<br>
+                            Last updated: ${new Date(city.last_updated).toLocaleString()}
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                document.getElementById('cities-grid').innerHTML =
+                    `<div class="error">Failed to load cities: ${error.message}</div>`;
+            }
+        }
+
+        async function showCity(city) {
+            document.getElementById('cities-view').style.display = 'none';
+            document.getElementById('weather-view').classList.add('active');
+            document.getElementById('city-title').textContent = `${city} - Current Weather`;
+
+            // Load current weather
+            try {
+                const response = await fetch(`/api/weather/${encodeURIComponent(city)}/latest`);
+                const data = await response.json();
+
+                if (response.ok) {
+                    document.getElementById('current-weather').innerHTML = `
+                        <div class="temp-display">${data.temperature.toFixed(1)}°C</div>
+                        <p style="font-size: 1.2em; color: #666;">${data.weather_description}</p>
+                        <div class="weather-details">
+                            <div class="detail-item">
+                                <div class="detail-value">${data.feels_like.toFixed(1)}°C</div>
+                                <div class="detail-label">Feels Like</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-value">${data.humidity}%</div>
+                                <div class="detail-label">Humidity</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-value">${data.wind_speed} m/s</div>
+                                <div class="detail-label">Wind Speed</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-value">${data.pressure} hPa</div>
+                                <div class="detail-label">Pressure</div>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    document.getElementById('current-weather').innerHTML =
+                        `<div class="error">${data.error}</div>`;
+                }
+            } catch (error) {
+                document.getElementById('current-weather').innerHTML =
+                    `<div class="error">Failed to load weather: ${error.message}</div>`;
+            }
+
+            // Load statistics
+            try {
+                const statsResponse = await fetch(`/api/weather/${encodeURIComponent(city)}/stats?days=7`);
+                const stats = await statsResponse.json();
+
+                if (statsResponse.ok) {
+                    document.getElementById('weather-stats').innerHTML = `
+                        <div class="weather-details">
+                            <div class="detail-item">
+                                <div class="detail-value">${stats.temperature.average}°C</div>
+                                <div class="detail-label">Avg Temperature</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-value">${stats.temperature.min}°C / ${stats.temperature.max}°C</div>
+                                <div class="detail-label">Min / Max Temp</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-value">${stats.humidity_avg}%</div>
+                                <div class="detail-label">Avg Humidity</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-value">${stats.record_count}</div>
+                                <div class="detail-label">Data Points</div>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    document.getElementById('weather-stats').innerHTML =
+                        `<div class="error">${stats.error}</div>`;
+                }
+            } catch (error) {
+                document.getElementById('weather-stats').innerHTML =
+                    `<div class="error">Failed to load stats: ${error.message}</div>`;
+            }
+
+            // Load history
+            try {
+                const historyResponse = await fetch(`/api/weather/${encodeURIComponent(city)}?limit=50`);
+                const history = await historyResponse.json();
+
+                if (historyResponse.ok && history.length > 0) {
+                    document.getElementById('history-list').innerHTML = `
+                        <table style="width: 100%; border-collapse: collapse;">
+                            <thead>
+                                <tr style="background: #f8f9fa;">
+                                    <th style="padding: 10px; text-align: left;">Time</th>
+                                    <th style="padding: 10px; text-align: right;">Temp</th>
+                                    <th style="padding: 10px; text-align: right;">Humidity</th>
+                                    <th style="padding: 10px; text-align: left;">Condition</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${history.slice(0, 50).map(record => `
+                                    <tr style="border-bottom: 1px solid #eee;">
+                                        <td style="padding: 10px;">${new Date(record.timestamp).toLocaleString()}</td>
+                                        <td style="padding: 10px; text-align: right;">${record.temperature.toFixed(1)}°C</td>
+                                        <td style="padding: 10px; text-align: right;">${record.humidity}%</td>
+                                        <td style="padding: 10px;">${record.weather_description}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    `;
+                } else {
+                    document.getElementById('history-list').innerHTML = '<p>No history available</p>';
+                }
+            } catch (error) {
+                document.getElementById('history-list').innerHTML =
+                    `<div class="error">Failed to load history: ${error.message}</div>`;
+            }
+        }
+
+        function showCities() {
+            document.getElementById('weather-view').classList.remove('active');
+            document.getElementById('cities-view').style.display = 'block';
+        }
+
+        // Initial load
+        loadCities();
+    </script>
+</body>
+</html>
