@@ -47,7 +47,7 @@ def create_app(config_class=None):
     init_routes(db)
 
     # Store db in app context for access elsewhere
-    app.db = db
+    app.config['DATABASE'] = db
 
     return app
 
@@ -71,7 +71,7 @@ def create_scheduler(app):
     client = WeatherClient(api_key=api_key)
     scheduler = WeatherScheduler(
         client=client,
-        database=app.db,
+        database=app.config['DATABASE'],
         cities=cities
     )
 

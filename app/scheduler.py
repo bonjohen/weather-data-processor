@@ -38,6 +38,16 @@ class WeatherScheduler:
 
             session = self.database.get_session()
             try:
+                # Check for duplicate (same city and timestamp)
+                existing = session.query(WeatherRecord).filter(
+                    WeatherRecord.city == weather_data.city,
+                    WeatherRecord.timestamp == weather_data.timestamp
+                ).first()
+
+                if existing:
+                    logger.debug(f"Skipping duplicate record for {weather_data.city} at {weather_data.timestamp}")
+                    return
+
                 record = WeatherRecord(
                     city=weather_data.city,
                     country=weather_data.country,
